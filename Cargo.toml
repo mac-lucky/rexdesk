@@ -1,0 +1,30 @@
+[package]
+name = "rexdesk"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+description = "Another machine's screen in a Rex pane"
+repository = "https://github.com/mac-lucky/rexdesk"
+# Links moonlight-common-c (GPL-3.0); see THIRD_PARTY_NOTICES.
+license = "GPL-3.0-only"
+
+[dependencies]
+libc = "0.2.191"
+# vendored: builds OpenSSL statically (no Homebrew), and hands its headers to
+# build.rs for moonlight-common-c's PlatformCrypto.c.
+openssl = { version = "0.10.75", features = ["vendored"] }
+openssl-sys = { version = "0.9.111", features = ["vendored"] }
+security-framework = "3.7.0"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.154"
+toml = "0.9.8"
+# The cua backend's media WebSocket (plain ws:// to the cua daemon on loopback, so no TLS).
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+
+[build-dependencies]
+cc = "1.2.49"
+
+[profile.release]
+lto = true
+codegen-units = 1

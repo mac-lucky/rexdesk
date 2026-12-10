@@ -1,0 +1,6 @@
+moonlight-common-c f007641bd148a0d2f3b611178f4f606facb9156b (2026-12-03),
+https://github.com/moonlight-stream/moonlight-common-c, GPL-3.0 (LICENSE.txt), with its
+submodules enet dc2b340ad5014bdda041b331a118410569475e04 (MIT, enet/LICENSE) and nanors
+5438d0e7a3740edd3986b3d844a0988113bfa228 (MIT, nanors/LICENSE). Copied without .git and
+.github. To update: copy a newer checkout (with submodules) over this directory and
+record the commits here.

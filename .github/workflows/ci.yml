@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - run: brew install just shellcheck
+      - run: just check
+      - name: Build the agent
+        run: mkdir -p target/agent && swiftc -O -target arm64-apple-macos14 -o target/agent/rexdesk-agent agent/main.swift
+      - name: Lint the scripts
+        run: shellcheck -x -P SCRIPTDIR/.. scripts/rexcua scripts/install-agent.sh scripts/lib-rex.sh hooks/rexcua-open/*.sh
+
+  # A push to main that changes what people install becomes the next patch release. Minor and
+  # major versions are tagged by hand, and a pushed tag gets its release here too. The tag made
+  # below starts no run of its own: GitHub ignores what a job does with its own token.
+  release:
+    needs: check
+    if: github.event_name == 'push' && github.repository == 'mac-lucky/rexdesk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Pick the version
+        id: version
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          version='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          if grep -qE "$version" <<< "$(git tag --contains HEAD)"; then
+            echo "Already released."
+            exit 0
+          fi
+          last=$(git tag | grep -E "$version" | sort -V | tail -n1 || true)
+          if [ -z "$last" ]; then
+            tag=v0.1.0
+          elif git diff --quiet "$last" HEAD -- src agent csrc rex scripts hooks vendor build.rs Cargo.toml Cargo.lock justfile; then
+            echo "Nothing to release since $last."
+            exit 0
+          else
+            IFS=. read -r major minor patch <<< "${last#v}"
+            tag="v$major.$minor.$((patch + 1))"
+          fi
+          git tag "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Write the release notes
+        if: steps.version.outputs.tag
+        uses: mac-lucky/actions-shared-workflows/.github/actions/generate-release-notes@master
+        with:
+          tag: ${{ steps.version.outputs.tag }}
+      - name: Release
+        if: steps.version.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file release-notes.md
+          fi

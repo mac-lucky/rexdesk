@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# rexcua: a cua Space's desktop in a Rex pane beside this one, like rexsim (`rexdesk cua`).
+#   rexcua show SPACE    open its pane beside $REX_BLOCK (nothing when it is open already)
+#   rexcua hide [SPACE]  close its pane, or every rexcua pane in this session
+#   rexcua ls            the rexcua panes in this session
+# SPACE is a sandbox ref (`cua sb ls`: local:dev). The Rex actions rexcua_show and rexcua_hide
+# (rex/rexdesk.lua) do the work; the Claude Code hook hooks/rexcua-open runs `rexcua show` when a
+# session creates, starts or drives a Space. Installed by `just install`.
+set -euo pipefail
+usage() {
+  sed -n '2,5p' "$0" | sed 's/^# //' >&2
+  exit 2
+}
+[ -n "${REX_BLOCK:-}" ] || {
+  echo "rexcua: not in a Rex pane (REX_BLOCK is not set)" >&2
+  exit 1
+}
+case "${1:-}" in
+  show)
+    [ -n "${2:-}" ] || usage
+    exec rex "do" rexcua_show -b "$REX_BLOCK" "space=$2"
+    ;;
+  hide) exec rex "do" rexcua_hide -b "$REX_BLOCK" ${2:+"space=$2"} ;;
+  ls) rex block ls --json | jq -r '.blocks[] | select((.label // "") | startswith("rexcua:")) | "\(.label | ltrimstr("rexcua:"))\t\(.block_id)"' ;;
+  *) usage ;;
+esac
